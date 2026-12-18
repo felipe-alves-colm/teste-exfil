@@ -1,0 +1,204 @@
+// HUNT-004 | SOMENTE TELEMETRIA FICTÍCIA | Modo: conferir
+// As datas se deslocam juntas a cada execução. As whitelists são exemplos fictícios.
+let FixtureStart = bin(now(), 30m) - 29m;
+let FixtureDeviceProcessEvents = datatable(TimestampOffset:long, DeviceId:string, DeviceName:string, ActionType:string, ReportId:long, FileName:string, FolderPath:string, SHA256:string, ProcessCommandLine:string, ProcessId:long, ProcessCreationTimeOffset:long, ProcessUniqueId:string, AccountName:string, AccountDomain:string, InitiatingProcessFileName:string, CreatedProcessSessionId:long)[
+    30, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "ProcessCreated", 1001, "openvpn.exe", "C:\\fixture\\bin", "", "openvpn.exe", 2000, 30, "fixture-process-2000", "analista-sintetico", "LAB", "fixture-parent.exe", 1,
+    30, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "ProcessCreated", 1005, "ssh.exe", "C:\\fixture\\bin", "", "ssh.exe -D", 2004, 30, "fixture-process-2004", "analista-sintetico", "LAB", "fixture-parent.exe", 1,
+    30, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "ProcessCreated", 1006, "fixture-editor.exe", "C:\\fixture\\bin", "", "fixture-editor.exe", 2005, 30, "fixture-process-2005", "analista-sintetico", "LAB", "fixture-parent.exe", 1
+]
+| extend Timestamp = FixtureStart + 1s * TimestampOffset, ProcessCreationTime = FixtureStart + 1s * ProcessCreationTimeOffset
+| project-away TimestampOffset, ProcessCreationTimeOffset;
+let FixtureDeviceNetworkEvents = datatable(TimestampOffset:long, DeviceId:string, DeviceName:string, ActionType:string, ReportId:long, InitiatingProcessFileName:string, InitiatingProcessParentFileName:string, InitiatingProcessCommandLine:string, InitiatingProcessAccountName:string, InitiatingProcessAccountDomain:string, InitiatingProcessUniqueId:string, InitiatingProcessId:long, InitiatingProcessCreationTimeOffset:long, InitiatingProcessSHA256:string, InitiatingProcessSessionId:long, RemoteIP:string, RemotePort:int, RemoteIPType:string, RemoteUrl:string, Protocol:string, InitiatingProcessParentId:long, InitiatingProcessParentCreationTimeOffset:long)[
+    45, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "ConnectionSuccess", 1002, "openvpn.exe", "fixture-parent.exe", "openvpn.exe", "analista-sintetico", "LAB", "fixture-process-2000", 2000, 30, "", 1, "198.51.100.30", int(1194), "Public", "vpn-externa.hunt.invalid", "Tcp", long(null), long(null),
+    45, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "ConnectionSuccess", 1003, "openvpn.exe", "fixture-parent.exe", "openvpn.exe", "analista-sintetico", "LAB", "fixture-process-2000", 2000, 30, "", 1, "192.0.2.30", int(1194), "Public", "vpn-aprovada.hunt.invalid", "Tcp", long(null), long(null),
+    45, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "ConnectionFailed", 1004, "openvpn.exe", "fixture-parent.exe", "openvpn.exe", "analista-sintetico", "LAB", "fixture-process-2000", 2000, 30, "", 1, "203.0.113.30", int(1194), "Public", "vpn-falha.hunt.invalid", "Tcp", long(null), long(null),
+    45, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "ConnectionSuccess", 1009, "fixture-editor.exe", "fixture-parent.exe", "fixture-editor.exe", "analista-sintetico", "LAB", "fixture-process-2005", 2005, 30, "", 1, "203.0.113.31", int(443), "Public", "web.hunt.invalid", "Tcp", long(null), long(null)
+]
+| extend Timestamp = FixtureStart + 1s * TimestampOffset, InitiatingProcessCreationTime = FixtureStart + 1s * InitiatingProcessCreationTimeOffset, InitiatingProcessParentCreationTime = FixtureStart + 1s * InitiatingProcessParentCreationTimeOffset
+| project-away TimestampOffset, InitiatingProcessCreationTimeOffset, InitiatingProcessParentCreationTimeOffset;
+let FixtureDeviceRegistryEvents = datatable(TimestampOffset:long, DeviceId:string, DeviceName:string, ActionType:string, ReportId:long, InitiatingProcessFileName:string, InitiatingProcessParentFileName:string, InitiatingProcessCommandLine:string, InitiatingProcessAccountName:string, InitiatingProcessAccountDomain:string, InitiatingProcessUniqueId:string, InitiatingProcessId:long, InitiatingProcessCreationTimeOffset:long, InitiatingProcessSHA256:string, InitiatingProcessSessionId:long, RegistryKey:string, RegistryValueName:string, RegistryValueData:string)[
+    48, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "RegistryValueSet", 1007, "fixture-editor.exe", "fixture-parent.exe", "fixture-editor.exe", "analista-sintetico", "LAB", "fixture-process-2005", 2005, 30, "", 1, "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyServer", "proxy.hunt.invalid:8080",
+    49, "fixture-hunt004-0001", "fixture-hunt004-0001.hunt.invalid", "RegistryValueSet", 1008, "fixture-editor.exe", "fixture-parent.exe", "fixture-editor.exe", "analista-sintetico", "LAB", "fixture-process-2005", 2005, 30, "", 1, "HKEY_CURRENT_USER\\Software\\Fixture", "ProxyServer", "fixture"
+]
+| extend Timestamp = FixtureStart + 1s * TimestampOffset, InitiatingProcessCreationTime = FixtureStart + 1s * InitiatingProcessCreationTimeOffset
+| project-away TimestampOffset, InitiatingProcessCreationTimeOffset;
+let FixtureExpected = datatable(ReportId:long, CenarioSintetico:string, Esperado:long, CamposEsperados:dynamic)[
+    1001, "Execução do cliente VPN", 1, dynamic({"ToolFamily":"VPN","ConnectionStage":"ProcessOnly","AuthorizationStatus":"Indeterminate"}),
+    1002, "Rede VPN fora da lista", 1, dynamic({"ToolFamily":"VPN","ConnectionStage":"ConnectionSuccess","AuthorizationStatus":"NotAllowlisted"}),
+    1003, "Rede VPN para servidor aprovado", 1, dynamic({"ConnectionStage":"ConnectionSuccess","AuthorizationStatus":"Authorized"}),
+    1004, "Falha de conexão VPN", 1, dynamic({"ConnectionStage":"ConnectionFailed"}),
+    1005, "Invocação SSH com indicador sintético de encaminhamento", 1, dynamic({"ToolFamily":"SshForwarding","ConnectionStage":"ProcessOnly"}),
+    1006, "Processo gerador de eventos sintéticos de registro", 0, dynamic({}),
+    1007, "Valor de proxy escrito", 1, dynamic({"ToolFamily":"ProxyConfiguration","ConnectionStage":"ProxyRegistryChange","ValuePresent":true}),
+    1008, "Outra chave de registro fora do escopo", 0, dynamic({}),
+    1009, "Rede pública comum sem ferramenta monitorada", 0, dynamic({})
+];
+let FixtureHunt = () {
+// ID: HUNT-004 | VPN, proxy, tunelamento e acesso remoto
+// Objetivo: vincular execução e rede a ferramentas específicas e registrar alterações de proxy.
+// Versão: 1.0 | Perfil: schema público do Defender XDR.
+// 1. CONFIGURAÇÃO E WHITELIST
+let Lookback = 1h;
+let IncludeAuthorized = true;
+let IncludeNonPublicPeers = true;
+let ShowCommandLine = false;
+// Use minúsculas. As listas globais autorizam qualquer contexto da entidade indicada.
+let AllowedApplications = dynamic([]);   // processo sem .exe
+let AllowedDevices = dynamic([]);        // DeviceId
+let AllowedAccounts = dynamic([]);       // domínio\usuário, ou usuário sem domínio
+let AllowedHosts = dynamic(["vpn-aprovada.hunt.invalid"]);          // hostname, FQDN ou servidor exato
+let AllowedDomains = dynamic([]);        // domínio e subdomínios
+let AllowedIPv4 = dynamic([]);
+let AllowedIPv6 = dynamic([]);
+let AllowedIPv4Cidrs = dynamic([]);
+let AllowedIPv6Cidrs = dynamic([]);
+let AllowedContext = dynamic([]);        // deviceid|domínio\usuário|processo|host-ou-ip
+// 2. INDICADORES
+let VPN = dynamic(["openvpn","openvpn-gui","openvpnserv","openvpnconnect","wireguard","wg","wg-quick",
+    "tailscale","tailscaled","tailscale-ipn","zerotier-one","zerotier-cli","nordvpn","nordvpnd",
+    "nordvpn-service","protonvpn","protonvpn-service","protonvpnapp","warp-cli","warp-svc",
+    "cloudflare warp","vpnagent","vpncli","vpnui","csc_vpnagent","csc_ui","anyconnect",
+    "forticlient","fortisslvpn","fortivpn","openfortivpn","pangpa","pangps","globalprotect","openconnect"]);
+let Tunnel = dynamic(["cloudflared","ngrok","lt","localtunnel","frpc","chisel"]);
+let Proxy = dynamic(["tor","obfs4proxy","snowflake-client","ss-local","sslocal","ss-server",
+    "ssserver","shadowsocks","shadowsocksr","squid","privoxy","gost","v2ray","xray","sing-box"]);
+let RemoteAccess = dynamic(["anydesk","teamviewer","teamviewer_service","rustdesk","screenconnect.clientservice",
+    "screenconnect.windowsclient","remoting_host"]);
+let SSH = dynamic(["ssh","plink","putty"]);
+let SSHForwarding = @"(?:^|\s)-(?:[DLR](?:[\s\d:\x22'\[]|$)|(?:o\s*)?(?:LocalForward|RemoteForward|DynamicForward)\b|(?:W|w)(?:\s|$))";
+let ScriptTunnels = @"(?i)(?:^|[\\/\s])(?:localtunnel|ngrok|shadowsocks)(?:[\s\x22'.\\/]|$)";
+let ProxyRegistrySuffixes = dynamic([@"\software\microsoft\windows\currentversion\internet settings",
+    @"\software\policies\microsoft\windows\currentversion\internet settings",
+    @"\software\microsoft\windows\currentversion\internet settings\connections"]);
+let ProxyRegistryValues = dynamic(["proxyenable","proxyserver","proxyoverride","autoconfigurl","autodetect",
+    "defaultconnectionsettings","savedlegacysettings","winhttpproxysettings","proxysettingsperuser"]);
+let IdentifyTool = (process:string, command:string) {
+    case(process in (VPN), "VPN",
+        process in (Tunnel), "Tunnel",
+        process in (Proxy), "Proxy",
+        process in (RemoteAccess), "RemoteAccess",
+        process in (SSH) and command matches regex SSHForwarding, "SshForwarding",
+        process in ("node","nodejs","npx","npm","python","python3") and command matches regex ScriptTunnels, "ScriptTunnelHint",
+        process == "netsh" and command has "winhttp" and command has "proxy"
+            and command has_any ("set","reset","import"), "ProxyConfiguration",
+        "")
+};
+// 3. COLETA
+let Processes =
+    FixtureDeviceProcessEvents
+    | where Timestamp >= ago(Lookback)
+    | extend ProcessName = replace_regex(tolower(FileName), @"\.exe$", "")
+    | where ProcessName in (VPN) or ProcessName in (Tunnel) or ProcessName in (Proxy)
+        or ProcessName in (RemoteAccess) or ProcessName in (SSH)
+        or ProcessName in ("node","nodejs","npx","npm","python","python3","netsh")
+    | extend ToolFamily = IdentifyTool(ProcessName, ProcessCommandLine)
+    | where isnotempty(ToolFamily)
+    | project Timestamp, DeviceId, DeviceName, AccountName, AccountDomain, ProcessName,
+        ParentProcessName = InitiatingProcessFileName, Command = ProcessCommandLine, ToolFamily,
+        Evidence = "Process", ProcessKey = ProcessUniqueId, ActionType, ReportId, SHA256;
+let Network =
+    FixtureDeviceNetworkEvents
+    | where Timestamp >= ago(Lookback)
+    | where ActionType in ("ConnectionSuccess","ConnectionFailed")
+    | extend ProcessName = replace_regex(tolower(InitiatingProcessFileName), @"\.exe$", "")
+    | where ProcessName in (VPN) or ProcessName in (Tunnel) or ProcessName in (Proxy)
+        or ProcessName in (RemoteAccess) or ProcessName in (SSH)
+        or ProcessName in ("node","nodejs","npx","npm","python","python3")
+    | extend ToolFamily = IdentifyTool(ProcessName, InitiatingProcessCommandLine)
+    | where isnotempty(ToolFamily)
+    | extend RemoteHost = tolower(trim(@"[\[\]]", trim_end(@"\.", extract(
+        @"^(?:[a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/@\s]+@)?(\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+)(?::[0-9]+)?(?:[/?#]|$)",
+        1, RemoteUrl))))
+    | extend PeerScope = case(
+        RemoteIPType =~ "Public", "Public",
+        RemoteIPType in~ ("Private","Loopback","LinkLocal","Broadcast","Reserved","Multicast"), "NonPublic",
+        "Indeterminate")
+    | where IncludeNonPublicPeers or PeerScope != "NonPublic"
+    | project Timestamp, DeviceId, DeviceName, AccountName = InitiatingProcessAccountName,
+        AccountDomain = InitiatingProcessAccountDomain, ProcessName,
+        ParentProcessName = InitiatingProcessParentFileName, Command = InitiatingProcessCommandLine,
+        ToolFamily, Evidence = "Network", ProcessKey = InitiatingProcessUniqueId,
+        ActionType, ReportId, SHA256 = InitiatingProcessSHA256, RemoteIP, RemotePort,
+        RemoteHost, RemoteIPType, PeerScope, Protocol;
+let Registry =
+    FixtureDeviceRegistryEvents
+    | where Timestamp >= ago(Lookback)
+    | where ActionType in ("RegistryValueSet","RegistryValueDeleted")
+    | where RegistryValueName in~ (ProxyRegistryValues)
+    | extend RegistryKeyLower = tolower(RegistryKey)
+    | mv-apply KeySuffix = ProxyRegistrySuffixes to typeof(string) on (
+        summarize MatchesKey = countif(RegistryKeyLower endswith_cs KeySuffix) > 0
+    )
+    | where MatchesKey
+    | project Timestamp, DeviceId, DeviceName, AccountName = InitiatingProcessAccountName,
+        AccountDomain = InitiatingProcessAccountDomain,
+        ProcessName = replace_regex(tolower(InitiatingProcessFileName), @"\.exe$", ""),
+        ParentProcessName = InitiatingProcessParentFileName, Command = InitiatingProcessCommandLine,
+        ToolFamily = "ProxyConfiguration", Evidence = "Registry", ProcessKey = InitiatingProcessUniqueId,
+        ActionType, ReportId, SHA256 = InitiatingProcessSHA256, RegistryKey, RegistryValueName,
+        ValuePresent = isnotempty(RegistryValueData);
+// 4. CLASSIFICAÇÃO E APRESENTAÇÃO
+union Processes, Network, Registry
+| extend AccountKey = tolower(iff(isempty(AccountDomain), AccountName, strcat(AccountDomain, @"\", AccountName)))
+| extend Peer = coalesce(RemoteHost, RemoteIP)
+| extend ContextKey = strcat(tolower(DeviceId), "|", AccountKey, "|", ProcessName, "|", tolower(Peer))
+| mv-apply Domain = array_concat(AllowedDomains, dynamic([""])) to typeof(string) on (
+    summarize DomainMatch = countif(isnotempty(RemoteHost) and isnotempty(Domain)
+        and (RemoteHost == Domain or RemoteHost endswith_cs strcat(".", Domain))) > 0
+)
+| extend IPv4Match = isnotnull(parse_ipv4(RemoteIP)) and coalesce(
+    ipv4_is_in_any_range(RemoteIP, array_concat(AllowedIPv4, AllowedIPv4Cidrs)), false)
+| extend IPv6Match = RemoteIP contains ":" and coalesce(
+    ipv6_is_in_any_range(RemoteIP, array_concat(AllowedIPv6, AllowedIPv6Cidrs)), false)
+| extend AuthorizationReason = case(
+    ContextKey in (AllowedContext), "Tupla de autorização",
+    isnotempty(ProcessName) and ProcessName in (AllowedApplications), "Aplicação autorizada",
+    tolower(DeviceId) in (AllowedDevices), "Dispositivo autorizado",
+    isnotempty(AccountName) and AccountKey in (AllowedAccounts), "Conta autorizada",
+    isnotempty(RemoteHost) and RemoteHost in (AllowedHosts), "Servidor exato permitido",
+    DomainMatch, "Domínio permitido",
+    IPv4Match or IPv6Match, "Endereço ou CIDR permitido",
+    isempty(Peer) and Evidence != "Registry", "Sem destino identificado",
+    "Sem exceção configurada para o evento")
+| extend AuthorizationStatus = case(
+    AuthorizationReason == "Sem destino identificado", "Indeterminate",
+    AuthorizationReason == "Sem exceção configurada para o evento", "NotAllowlisted",
+    "Authorized")
+| where IncludeAuthorized or AuthorizationStatus != "Authorized"
+| extend ConnectionStage = case(
+    Evidence == "Registry", "ProxyRegistryChange",
+    Evidence == "Process", "ProcessOnly",
+    ActionType == "ConnectionFailed", "ConnectionFailed",
+    "ConnectionSuccess")
+| extend DetectionReason = case(
+    Evidence == "Registry", "Mudança observada em valor de proxy",
+    Evidence == "Network" and PeerScope == "Public", "Rede pública atribuída ao processo monitorado",
+    Evidence == "Network", "Rede atribuída ao processo monitorado com escopo não público ou indeterminado",
+    "Execução ou argumentos de ferramenta de conectividade")
+| extend Confidence = case(
+    Evidence == "Registry", "High",
+    ToolFamily == "ScriptTunnelHint", "Low",
+    Evidence == "Network", "High",
+    "Medium")
+| project Timestamp, HuntId = "HUNT-004", HuntName = "Comunicação por VPN, proxy ou túnel",
+    DeviceId, DeviceName, AccountName, AccountDomain, ProcessName,
+    ProcessCommandLine = iff(ShowCommandLine, Command, ""), ParentProcessName, ProcessKey,
+    ToolFamily, Evidence, ConnectionStage, RemoteIP, RemotePort, RemoteUrl = RemoteHost,
+    RemoteIPType, PeerScope, Protocol, RegistryKey, RegistryValueName, ValuePresent, SHA256, ActionType,
+    DetectionReason, AuthorizationStatus, AuthorizationReason, Confidence, ReportId
+| order by Timestamp desc
+};
+let FixtureObserved =
+    FixtureHunt()
+    | project ReportId, CamposRetornados = pack_all()
+    | summarize Retornado = count(), CamposRetornados = take_any(CamposRetornados) by ReportId;
+FixtureExpected
+| join kind=leftouter (FixtureObserved) on ReportId
+| extend Retornado = coalesce(Retornado, 0)
+| mv-apply Campo = array_concat(bag_keys(CamposEsperados), dynamic([""])) to typeof(string) on (
+    summarize CamposDivergentes = make_set_if(Campo, isnotempty(Campo)
+        and tostring(CamposEsperados[Campo]) != tostring(CamposRetornados[Campo]))
+)
+| extend Resultado = iff(Esperado == Retornado and array_length(CamposDivergentes) == 0, "OK", "FALHOU")
+| project Resultado, ReportId, CenarioSintetico, Esperado, Retornado, CamposDivergentes, CamposEsperados
+| order by Resultado asc, ReportId asc

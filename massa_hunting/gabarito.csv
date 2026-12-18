@@ -1,0 +1,96 @@
+﻿HuntId,Tabela,ReportId,Cenario,LinhasEsperadas,CamposEsperados
+HUNT-001,DeviceProcessEvents,1001,"SCP com rede correlacionada, sem linha de processo duplicada",0,{}
+HUNT-001,DeviceNetworkEvents,1002,Conexão observada de cliente com capacidade de transferência,1,"{""ConnectionStage"": ""ConnectionSuccess"", ""PotentialTransfer"": true, ""AuthorizationStatus"": ""NotAllowlisted""}"
+HUNT-001,DeviceProcessEvents,1003,Cliente com tentativa correlacionada,0,{}
+HUNT-001,DeviceNetworkEvents,1004,Tentativa RDP com falha,1,"{""ConnectionStage"": ""ConnectionFailed"", ""AuthorizationStatus"": ""NotAllowlisted""}"
+HUNT-001,DeviceProcessEvents,1005,"SSH sem evento de rede, com destino somente declarado",1,"{""ConnectionStage"": ""ProcessOnly"", ""AuthorizationStatus"": ""Indeterminate""}"
+HUNT-001,DeviceProcessEvents,1006,Cliente correlacionado: Host exato,0,{}
+HUNT-001,DeviceNetworkEvents,1007,Host exato,1,"{""AuthorizationStatus"": ""Authorized"", ""AuthorizationReason"": ""Host exato""}"
+HUNT-001,DeviceProcessEvents,1008,Cliente correlacionado: Domínio permitido,0,{}
+HUNT-001,DeviceNetworkEvents,1009,Domínio permitido,1,"{""AuthorizationStatus"": ""Authorized"", ""AuthorizationReason"": ""Domínio permitido""}"
+HUNT-001,DeviceProcessEvents,1010,Cliente correlacionado: Destino observado sem correspondência,0,{}
+HUNT-001,DeviceNetworkEvents,1011,Destino observado sem correspondência,1,"{""AuthorizationStatus"": ""NotAllowlisted"", ""AuthorizationReason"": ""Destino observado sem correspondência""}"
+HUNT-001,DeviceProcessEvents,1012,Cliente correlacionado: Endereço ou CIDR IPv4 permitido,0,{}
+HUNT-001,DeviceNetworkEvents,1013,Endereço ou CIDR IPv4 permitido,1,"{""AuthorizationStatus"": ""Authorized"", ""AuthorizationReason"": ""Endereço ou CIDR IPv4 permitido""}"
+HUNT-001,DeviceProcessEvents,1014,Cliente correlacionado: Sem destino identificável,0,{}
+HUNT-001,DeviceNetworkEvents,1015,Sem destino identificável,1,"{""AuthorizationStatus"": ""Indeterminate"", ""AuthorizationReason"": ""Sem destino identificável""}"
+HUNT-001,DeviceProcessEvents,1016,Navegador fora do escopo da consulta,0,{}
+HUNT-001,DeviceNetworkEvents,1017,HTTPS comum não monitorado no caso,0,{}
+HUNT-002,DeviceProcessEvents,1001,Clone HTTPS de repositório aprovado,1,"{""Operation"": ""clone"", ""Direction"": ""PotentialReceive"", ""AuthorizationStatus"": ""Authorized"", ""RepositoryKey"": ""git.hunt.invalid/projeto/repo-aprovado""}"
+HUNT-002,DeviceProcessEvents,1002,Push com repositório explícito fora da lista,1,"{""Operation"": ""push"", ""Direction"": ""PotentialSend"", ""AuthorizationStatus"": ""NotAllowlisted"", ""RepositoryKey"": ""git.hunt.invalid/projeto/repo-externo""}"
+HUNT-002,DeviceProcessEvents,1003,Push com alias e host corroborado por filho SSH,1,"{""Operation"": ""push"", ""AuthorizationStatus"": ""Indeterminate"", ""ObservedGitPeers"": [""git.hunt.invalid""]}"
+HUNT-002,DeviceProcessEvents,1004,SSH filho sem linha de operação Git própria,0,{}
+HUNT-002,DeviceNetworkEvents,1005,Rede Git atribuída ao filho SSH,1,"{""Operation"": ""network"", ""Evidence"": ""Network"", ""AuthorizationStatus"": ""Indeterminate""}"
+HUNT-002,DeviceProcessEvents,1006,Bundle sem destino remoto,1,"{""Operation"": ""bundle"", ""Direction"": ""LocalOperation"", ""AuthorizationStatus"": ""NotApplicable""}"
+HUNT-002,DeviceProcessEvents,1007,Operação Git fora do filtro,0,{}
+HUNT-003,DeviceProcessEvents,1001,Worker de VirtualBox,1,"{""ProductFamily"": ""Hypervisor"", ""Activity"": ""VMWorkerObserved""}"
+HUNT-003,DeviceProcessEvents,1002,Criação ou importação solicitada,1,"{""ProductFamily"": ""Hypervisor"", ""Activity"": ""VMCreateOrImportCommand""}"
+HUNT-003,DeviceProcessEvents,1003,Execução de container solicitada,1,"{""ProductFamily"": ""Container"", ""Activity"": ""ContainerCreateOrStartCommand""}"
+HUNT-003,DeviceProcessEvents,1004,Importação WSL solicitada,1,"{""ProductFamily"": ""Subsystem"", ""Activity"": ""SubsystemImportCommand""}"
+HUNT-003,DeviceProcessEvents,1005,Montagem de disco solicitada,1,"{""Activity"": ""VirtualDiskMountCommand""}"
+HUNT-003,DeviceProcessEvents,1006,Serviço VirtualBox aprovado,1,"{""Activity"": ""BackgroundComponent"", ""IsBackground"": true, ""AuthorizationStatus"": ""Authorized""}"
+HUNT-003,DeviceProcessEvents,1007,Serviço Hyper-V em segundo plano,1,"{""Activity"": ""BackgroundComponent"", ""IsBackground"": true}"
+HUNT-003,DeviceFileEvents,1008,Criação de disco de Hyper-V,1,"{""Evidence"": ""File"", ""ProductFamily"": ""Hypervisor"", ""Activity"": ""VirtualDiskFileCreated""}"
+HUNT-003,DeviceFileEvents,1009,Renomeação de disco virtual,1,"{""Evidence"": ""File"", ""Activity"": ""VirtualDiskFileRenamed""}"
+HUNT-003,DeviceFileEvents,1010,Arquivo alheio à virtualização,0,{}
+HUNT-004,DeviceProcessEvents,1001,Execução do cliente VPN,1,"{""ToolFamily"": ""VPN"", ""ConnectionStage"": ""ProcessOnly"", ""AuthorizationStatus"": ""Indeterminate""}"
+HUNT-004,DeviceNetworkEvents,1002,Rede VPN fora da lista,1,"{""ToolFamily"": ""VPN"", ""ConnectionStage"": ""ConnectionSuccess"", ""AuthorizationStatus"": ""NotAllowlisted""}"
+HUNT-004,DeviceNetworkEvents,1003,Rede VPN para servidor aprovado,1,"{""ConnectionStage"": ""ConnectionSuccess"", ""AuthorizationStatus"": ""Authorized""}"
+HUNT-004,DeviceNetworkEvents,1004,Falha de conexão VPN,1,"{""ConnectionStage"": ""ConnectionFailed""}"
+HUNT-004,DeviceProcessEvents,1005,Invocação SSH com indicador sintético de encaminhamento,1,"{""ToolFamily"": ""SshForwarding"", ""ConnectionStage"": ""ProcessOnly""}"
+HUNT-004,DeviceProcessEvents,1006,Processo gerador de eventos sintéticos de registro,0,{}
+HUNT-004,DeviceRegistryEvents,1007,Valor de proxy escrito,1,"{""ToolFamily"": ""ProxyConfiguration"", ""ConnectionStage"": ""ProxyRegistryChange"", ""ValuePresent"": true}"
+HUNT-004,DeviceRegistryEvents,1008,Outra chave de registro fora do escopo,0,{}
+HUNT-004,DeviceNetworkEvents,1009,Rede pública comum sem ferramenta monitorada,0,{}
+HUNT-005,DeviceFileEvents,1002,Fonte com extensão trocada,1,"{""ChangeType"": ""ChangedToCommonDisguiseExtension"", ""IsBurst"": false}"
+HUNT-005,DeviceFileEvents,1003,Configuração sem extensão,1,"{""ChangeType"": ""ExtensionRemoved"", ""IsBurst"": false}"
+HUNT-005,DeviceFileEvents,1004,Extensão dupla,1,"{""ChangeType"": ""OriginalNameKeptAsPrefix"", ""IsBurst"": false}"
+HUNT-005,DeviceFileEvents,1005,Dotfile com extensão acrescentada,1,"{""ChangeType"": ""OriginalNameKeptAsPrefix"", ""IsBurst"": false}"
+HUNT-005,DeviceFileEvents,1006,Extensão fora da referência,1,"{""ChangeType"": ""ExtensionOutsideReferenceList"", ""IsBurst"": false}"
+HUNT-005,DeviceFileEvents,1007,Somente capitalização da extensão muda,0,{}
+HUNT-005,DeviceFileEvents,1008,Extensão original fora da lista,0,{}
+HUNT-005,DeviceFileEvents,1010,Renomeação em contexto explicitamente autorizado,1,"{""AuthorizationStatus"": ""Authorized""}"
+HUNT-005,DeviceFileEvents,1012,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1013,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1014,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1015,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1016,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1017,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1018,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1019,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1020,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1021,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1022,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1023,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1024,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1025,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1026,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1027,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1028,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1029,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1030,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1031,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1032,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1033,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1034,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1035,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-005,DeviceFileEvents,1036,Lote de 25 renomeações pelo mesmo processo,1,"{""IsBurst"": true, ""RenameEventsInBucket"": 25}"
+HUNT-006,DeviceProcessEvents,1001,Comando de compactação com flags em telemetria sintética,1,"{""Activity"": ""ArchiveCreationCommand"", ""PasswordFlagObserved"": true, ""SplitFlagObserved"": true, ""RecursiveFlagObserved"": true, ""SourceCodeArgumentHint"": true, ""DataArgumentHint"": true}"
+HUNT-006,DeviceFileEvents,1002,"Parte de arquivo criada, grande e correlacionada ao comando",1,"{""Activity"": ""ArchiveCreatedWithCommandEvidence"", ""CorrelatedProcess"": true, ""IsSplitName"": true, ""IsLargeArtifact"": true, ""IsTemporaryDirectory"": true}"
+HUNT-006,DeviceProcessEvents,1003,Extração isolada ocultada por padrão,0,{}
+HUNT-006,DeviceFileEvents,1004,Arquivo compactado criado pela extração de outro,1,"{""Activity"": ""ArchiveArtifactDuringExtraction"", ""CorrelatedProcess"": true}"
+HUNT-006,DeviceProcessEvents,1005,"Instalador, coletado apenas pelo artefato no caso",0,{}
+HUNT-006,DeviceFileEvents,1006,Artefato de instalador,1,"{""Activity"": ""InstallerArchiveArtifact""}"
+HUNT-006,DeviceProcessEvents,1007,"Explorer, coletado apenas pelos artefatos no caso",0,{}
+HUNT-006,DeviceFileEvents,1008,Artefato gráfico em pasta aprovada,1,"{""Activity"": ""GuiArchiveArtifact"", ""AuthorizationStatus"": ""Authorized""}"
+HUNT-006,DeviceFileEvents,1009,Arquivo comum fora do filtro de formatos,0,{}
+HUNT-006,DeviceFileEvents,1010,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1011,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1012,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1013,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1014,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1015,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1016,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1017,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1018,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"
+HUNT-006,DeviceFileEvents,1019,Série de artefatos gráficos no mesmo dispositivo e intervalo,1,"{""Activity"": ""GuiArchiveArtifact"", ""IsFrequent"": true}"

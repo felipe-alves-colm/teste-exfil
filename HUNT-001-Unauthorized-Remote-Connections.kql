@@ -1,0 +1,128 @@
+// ID: HUNT-001 | Conexões remotas fora da lista de autorização
+// Objetivo: distinguir destino observado na rede de destino declarado em comando.
+// Versão: 1.0 | Perfil: schema público do Defender XDR.
+
+// 1. CONFIGURAÇÃO E WHITELIST
+let Lookback = 24h;
+let IncludeAuthorized = false;
+let ShowCommandLine = false;
+// Use minúsculas. Domínio inclui seus subdomínios, com limite de rótulo.
+let AllowedHosts = dynamic([]);       // FQDNs e nomes curtos exatos
+let AllowedDomains = dynamic([]);     // sufixos DNS sem ponto inicial ou final
+let AllowedIPv4 = dynamic([]);        // endereços exatos
+let AllowedIPv6 = dynamic([]);        // endereços exatos
+let AllowedIPv4Cidrs = dynamic([]);
+let AllowedIPv6Cidrs = dynamic([]);
+
+// 2. INDICADORES
+// ProcessName perde somente o sufixo .exe para unificar Windows e Linux.
+let RemoteClients = dynamic(["ssh","scp","sftp","ftp","lftp","ftps","psftp","pscp",
+    "smbclient","mount.cifs","mstsc","msrdc","xfreerdp","wfreerdp","remmina",
+    "winrm","winrs","putty","plink","winscp","psexec","psexec64","paexec","rsync",
+    "ncftp","filezilla"]);
+let TransferClients = dynamic(["scp","sftp","ftp","ftps","lftp","psftp","pscp",
+    "smbclient","winscp","rsync","ncftp","filezilla"]);
+let ServicePorts = dynamic([21,22,139,445,990,3389,5985,5986,873]);
+let NetworkActions = dynamic(["ConnectionSuccess","ConnectionFailed"]);
+
+// 3. COLETA E CORRELAÇÃO
+let NetworkEvidence = materialize(
+    DeviceNetworkEvents
+    | where Timestamp >= ago(Lookback)
+    | where ActionType in (NetworkActions)
+    | extend ProcessName = replace_regex(tolower(InitiatingProcessFileName), @"\.exe$", "")
+    | where ProcessName in (RemoteClients) or RemotePort in (ServicePorts)
+    | extend ProcessKey = case(
+        isnotempty(InitiatingProcessUniqueId), strcat("u:", InitiatingProcessUniqueId),
+        InitiatingProcessId > 0 and isnotnull(InitiatingProcessCreationTime),
+            strcat("p:", InitiatingProcessId, ":", InitiatingProcessCreationTime),
+        "")
+    | project Timestamp, DeviceId, DeviceName, ActionType, ReportId, ProcessName, ProcessKey,
+        AccountName = InitiatingProcessAccountName, AccountDomain = InitiatingProcessAccountDomain,
+        ParentProcessName = InitiatingProcessParentFileName,
+        Command = InitiatingProcessCommandLine, RemoteIP, RemotePort, RemoteIPType, Protocol,
+        RemoteHost = tolower(trim_end(@"\.", extract(
+            @"^(?:[a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/@\s]+@)?(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9._-]+)(?::[0-9]+)?(?:[/?#]|$)",
+            1, RemoteUrl))),
+        SHA256 = InitiatingProcessSHA256,
+        Evidence = "Network"
+);
+let ProcessEvidence =
+    DeviceProcessEvents
+    | where Timestamp >= ago(Lookback)
+    | extend ProcessName = replace_regex(tolower(FileName), @"\.exe$", "")
+    | extend ShellRemote = ProcessName in ("powershell","pwsh")
+        and ProcessCommandLine matches regex @"(?i)\b(?:Enter-PSSession|New-PSSession|Invoke-Command)\b"
+        and ProcessCommandLine contains "-ComputerName"
+    | extend ShareCommand = ProcessName in ("net","net1") and ProcessCommandLine has "use"
+        and ProcessCommandLine contains @"\\"
+    | where ProcessName in (RemoteClients) or ShellRemote or ShareCommand
+    | extend ProcessKey = case(
+        isnotempty(ProcessUniqueId), strcat("u:", ProcessUniqueId),
+        ProcessId > 0 and isnotnull(ProcessCreationTime), strcat("p:", ProcessId, ":", ProcessCreationTime),
+        "")
+    | join kind=leftanti (
+        NetworkEvidence
+        | where isnotempty(ProcessKey)
+        | distinct DeviceId, ProcessKey
+    ) on DeviceId, ProcessKey
+    // Extrai argumentos em formas usuais e mantém o destino declarado como indeterminado.
+    | extend SimpleClientHost = iff(ProcessName in ("ssh","sftp","ftp","ftps","lftp","putty","plink","psftp","winrs"),
+        extract(@"^\s*(?:\x22[^\x22]+\x22|'[^']+'|\S+)\s+[\x22']?([A-Za-z0-9_][A-Za-z0-9._-]*)(?:[\s\x22']|$)",
+            1, ProcessCommandLine), "")
+    | extend CommandHost = coalesce(
+        extract(@"(?i)(?:^|\s)/v:[\x22']?([a-z0-9._-]+)", 1, ProcessCommandLine),
+        extract(@"(?i)-ComputerName\s+[\x22']?([a-z0-9._-]+)", 1, ProcessCommandLine),
+        extract(@"\\\\([A-Za-z0-9._-]+)\\", 1, ProcessCommandLine),
+        extract(@"(?:^|\s)[\x22']?[^@\s/]+@([A-Za-z0-9._-]+)(?::|[\s\x22']|$)", 1, ProcessCommandLine),
+        SimpleClientHost)
+    | project Timestamp, DeviceId, DeviceName, ActionType, ReportId, ProcessName, ProcessKey,
+        AccountName, AccountDomain, ParentProcessName = InitiatingProcessFileName,
+        Command = ProcessCommandLine, RemoteHost = tolower(trim_end(@"\.", CommandHost)),
+        SHA256, Evidence = "Process";
+
+// 4. CLASSIFICAÇÃO E APRESENTAÇÃO
+union NetworkEvidence, ProcessEvidence
+| extend RemoteHost = trim(@"[\[\]]", RemoteHost)
+| extend DestinationIP = coalesce(RemoteIP, iff(isnotempty(parse_ipv6(RemoteHost))
+    and (RemoteHost contains ":" or isnotnull(parse_ipv4(RemoteHost))), RemoteHost, ""))
+| mv-apply Domain = array_concat(AllowedDomains, dynamic([""])) to typeof(string) on (
+    summarize DomainMatch = countif(isnotempty(RemoteHost) and isnotempty(Domain)
+        and (RemoteHost == Domain or RemoteHost endswith_cs strcat(".", Domain))) > 0
+)
+| extend IPv4Match = isnotnull(parse_ipv4(DestinationIP)) and coalesce(
+    ipv4_is_in_any_range(DestinationIP, array_concat(AllowedIPv4, AllowedIPv4Cidrs)), false)
+| extend IPv6Match = DestinationIP contains ":" and coalesce(
+    ipv6_is_in_any_range(DestinationIP, array_concat(AllowedIPv6, AllowedIPv6Cidrs)), false)
+| extend AuthorizationReason = case(
+    Evidence == "Process", "Destino apenas declarado ou ausente",
+    isnotempty(RemoteHost) and RemoteHost in (AllowedHosts), "Host exato",
+    DomainMatch, "Domínio permitido",
+    IPv4Match, "Endereço ou CIDR IPv4 permitido",
+    IPv6Match, "Endereço ou CIDR IPv6 permitido",
+    isempty(DestinationIP) and isempty(RemoteHost), "Sem destino identificável",
+    "Destino observado sem correspondência")
+| extend AuthorizationStatus = case(
+    Evidence == "Process" or AuthorizationReason == "Sem destino identificável", "Indeterminate",
+    AuthorizationReason == "Destino observado sem correspondência", "NotAllowlisted",
+    "Authorized")
+| where IncludeAuthorized or AuthorizationStatus != "Authorized"
+| extend ConnectionStage = case(
+    Evidence == "Process", "ProcessOnly",
+    ActionType == "ConnectionFailed", "ConnectionFailed",
+    "ConnectionSuccess")
+| extend PotentialTransfer = ProcessName in (TransferClients)
+    or RemotePort in (21,139,445,990,873)
+| extend DetectionReason = case(
+    Evidence == "Process", "Execução de cliente ou comando remoto",
+    ProcessName in (RemoteClients), "Evento de rede atribuído ao cliente remoto",
+    "Porta associada a serviço remoto")
+| extend Confidence = case(Evidence == "Process", "Low",
+    ProcessName in (RemoteClients) and isnotempty(DestinationIP), "High", "Medium")
+| project Timestamp, HuntId = "HUNT-001", HuntName = "Conexões remotas",
+    DeviceId, DeviceName, AccountName, AccountDomain, ProcessName,
+    ProcessCommandLine = iff(ShowCommandLine, Command, ""), ParentProcessName,
+    RemoteIP, RemotePort, RemoteUrl = RemoteHost, RemoteIPType, Protocol, ActionType, SHA256,
+    Evidence, ConnectionStage, PotentialTransfer, DetectionReason, AuthorizationStatus,
+    AuthorizationReason, Confidence, ReportId
+| order by Timestamp desc

@@ -1,0 +1,124 @@
+// ID: HUNT-003 | Virtualização, containers e subsistemas
+// Objetivo: distinguir componentes em segundo plano de ações e artefatos observáveis.
+// Versão: 1.0 | Perfil: schema público do Defender XDR.
+
+// 1. CONFIGURAÇÃO E EXCEÇÕES
+let Lookback = 24h;
+let IncludeAuthorized = false;
+let IncludeBackground = true;
+let ShowCommandLine = false;
+// Use minúsculas. Prefira tuplas restritas a listas globais.
+let AllowedProcesses = dynamic([]);   // nome sem .exe; permite qualquer contexto
+let AllowedDevices = dynamic([]);     // DeviceId exato; permite qualquer atividade deste hunt
+let AllowedAccounts = dynamic([]);    // domínio\usuário, ou usuário quando o domínio estiver vazio
+let AllowedContext = dynamic([]);     // deviceid|domínio\usuário|processo
+
+// 2. INDICADORES
+let Hypervisor = dynamic(["virtualbox","virtualboxvm","vboxheadless","vboxmanage","vboxsvc",
+    "vmware","vmplayer","vmrun","vmware-vmx","vmware-authd","vmcompute","vmms","vmwp",
+    "vmconnect","virt-manager","virsh","qemu-system-x86_64","qemu-system-i386",
+    "qemu-system-aarch64","qemu-kvm","qemu-img","kvm","virtqemud","libvirtd",
+    "prlctl","prl_vm_app","prl_client_app","windowssandbox","windowssandboxclient","wsb"]);
+let Containers = dynamic(["docker","dockerd","docker desktop","com.docker.backend",
+    "podman","containerd","containerd-shim","containerd-shim-runc-v2","runc","crun","nerdctl","ctr"]);
+let Subsystems = dynamic(["wsl","wslhost","wslservice","wslrelay","lxssmanager"]);
+let Background = dynamic(["vboxsvc","vmware-authd","vmcompute","vmms","dockerd","com.docker.backend",
+    "containerd","wslservice","wslrelay","lxssmanager","virtqemud","libvirtd"]);
+let VMWorkers = dynamic(["virtualboxvm","vboxheadless","vmware-vmx","vmwp",
+    "qemu-system-x86_64","qemu-system-i386","qemu-system-aarch64","qemu-kvm","kvm","prl_vm_app"]);
+let VirtualDiskExtensions = dynamic(["vhd","vhdx","avhd","avhdx","vdi","vmdk","qcow","qcow2","hdd"]);
+let VMConfigExtensions = dynamic(["vbox","vmx","wsb"]);
+let AdminPattern = @"(?i)\b(?:start-vm|new-vm|import-vm|mount-vhd|new-vhd|mount-diskimage|set-vm)\b";
+
+// 3. COLETA
+let Processes =
+    DeviceProcessEvents
+    | where Timestamp >= ago(Lookback)
+    | extend ProcessName = replace_regex(tolower(FileName), @"\.exe$", ""),
+        Command = ProcessCommandLine
+    | extend IsAdmin = ProcessName in ("powershell","pwsh") and Command matches regex AdminPattern
+    | where ProcessName in (Hypervisor) or ProcessName in (Containers) or ProcessName in (Subsystems)
+        or IsAdmin
+    | extend ProductFamily = case(
+        ProcessName in (Containers), "Container",
+        ProcessName in (Subsystems), "Subsystem",
+        ProcessName in ("windowssandbox","windowssandboxclient","wsb"), "Sandbox",
+        "Hypervisor")
+    | extend IsBackground = ProcessName in (Background),
+        CommandLower = tolower(Command)
+    | extend Activity = case(
+        IsAdmin and CommandLower matches regex @"\b(?:mount-vhd|mount-diskimage)\b", "VirtualDiskMountCommand",
+        IsAdmin and CommandLower matches regex @"\bnew-vhd\b", "VirtualDiskCreationCommand",
+        IsAdmin and CommandLower matches regex @"\b(?:new-vm|import-vm)\b", "VMCreateOrImportCommand",
+        IsAdmin and CommandLower matches regex @"\bstart-vm\b", "VMStartCommand",
+        IsAdmin, "HypervisorManagementCommand",
+        ProcessName in ("vboxmanage","vmrun","virsh","prlctl")
+            and CommandLower matches regex @"(?:^|\s)(?:createvm|create|define|import|registervm)(?:\s|$)", "VMCreateOrImportCommand",
+        ProcessName in ("vboxmanage","vmrun","virsh","prlctl")
+            and CommandLower matches regex @"(?:^|\s)(?:startvm|start)(?:\s|$)", "VMStartCommand",
+        ProcessName in ("vboxmanage","qemu-img")
+            and CommandLower matches regex @"(?:^|\s)(?:createmedium|createhd|create)(?:\s|$)", "VirtualDiskCreationCommand",
+        ProcessName == "wsl" and CommandLower contains "--import", "SubsystemImportCommand",
+        ProcessName == "wsl" and CommandLower contains "--mount", "VirtualDiskMountCommand",
+        ProcessName == "wsl" and CommandLower contains "--install", "SubsystemInstallCommand",
+        ProcessName in ("docker","podman","nerdctl","ctr","runc","crun")
+            and CommandLower matches regex @"\b(?:compose\s+(?:up|run|create)|(?:container|containers|task|tasks)\s+(?:run|start|create)|run|start|create)\b", "ContainerCreateOrStartCommand",
+        ProcessName in ("containerd-shim","containerd-shim-runc-v2"), "ContainerWorkerObserved",
+        ProcessName in (VMWorkers), "VMWorkerObserved",
+        ProductFamily == "Sandbox", "SandboxClientStarted",
+        IsBackground, "BackgroundComponent",
+        ProcessName in ("wslhost"), "SubsystemWorkerObserved",
+        "ToolStarted")
+    | project Timestamp, DeviceId, DeviceName, AccountName, AccountDomain,
+        ProcessName, Command, ParentProcessName = InitiatingProcessFileName,
+        ActionType, ReportId, SHA256, FolderPath, Evidence = "Process", ProductFamily, Activity,
+        SessionId = CreatedProcessSessionId, IsBackground;
+let Artifacts =
+    DeviceFileEvents
+    | where Timestamp >= ago(Lookback)
+    | where ActionType in ("FileCreated","FileRenamed")
+    | extend Extension = tolower(extract(@"\.([^.]+)$", 1, FileName))
+    | where Extension in (VirtualDiskExtensions) or Extension in (VMConfigExtensions)
+    | extend ProcessName = replace_regex(tolower(InitiatingProcessFileName), @"\.exe$", "")
+    | extend ProductFamily = case(
+        ProcessName in (Containers), "Container",
+        ProcessName in (Subsystems), "Subsystem",
+        ProcessName in ("windowssandbox","windowssandboxclient","wsb") or Extension == "wsb", "Sandbox",
+        ProcessName in (Hypervisor) or Extension in ("vbox","vmx"), "Hypervisor",
+        "UndeterminedVirtualArtifact")
+    | extend Activity = case(
+        Extension in (VirtualDiskExtensions) and ActionType == "FileCreated", "VirtualDiskFileCreated",
+        Extension in (VirtualDiskExtensions), "VirtualDiskFileRenamed",
+        ActionType == "FileCreated", "VMConfigFileCreated",
+        "VMConfigFileRenamed")
+    | project Timestamp, DeviceId, DeviceName, AccountName = InitiatingProcessAccountName,
+        AccountDomain = InitiatingProcessAccountDomain, ProcessName, Command = InitiatingProcessCommandLine,
+        ParentProcessName = InitiatingProcessParentFileName,
+        ActionType, ReportId, SHA256, FileName, FolderPath, Evidence = "File", ProductFamily, Activity,
+        SessionId = InitiatingProcessSessionId, IsBackground = false;
+
+// 4. CLASSIFICAÇÃO E APRESENTAÇÃO
+union Processes, Artifacts
+| extend AccountKey = tolower(iff(isempty(AccountDomain), AccountName, strcat(AccountDomain, @"\", AccountName)))
+| extend ContextKey = strcat(tolower(DeviceId), "|", AccountKey, "|", ProcessName)
+| extend AuthorizationReason = case(ContextKey in (AllowedContext), "Tupla de autorização",
+    isnotempty(AccountName) and AccountKey in (AllowedAccounts), "Conta autorizada",
+    tolower(DeviceId) in (AllowedDevices), "Dispositivo autorizado",
+    isnotempty(ProcessName) and ProcessName in (AllowedProcesses), "Processo autorizado",
+    "Sem exceção configurada para o evento")
+| extend AuthorizationStatus = iff(AuthorizationReason == "Sem exceção configurada para o evento", "NotAllowlisted", "Authorized")
+| where (IncludeAuthorized or AuthorizationStatus != "Authorized") and (IncludeBackground or not(IsBackground))
+| extend DetectionReason = case(
+    Evidence == "File", "Evento direto para nome com extensão de artefato virtual",
+    Activity endswith_cs "Command", "Argumentos indicam uma ação solicitada",
+    IsBackground, "Componente de serviço conhecido",
+    Activity endswith_cs "WorkerObserved", "Processo executor de ambiente virtual",
+    "Execução de ferramenta da família monitorada")
+| extend Confidence = case(Evidence == "File", "High",
+    Activity endswith_cs "WorkerObserved" or Activity endswith_cs "Command", "Medium", "Low")
+| project Timestamp, HuntId = "HUNT-003", HuntName = "Atividade de virtualização",
+    DeviceId, DeviceName, AccountName, AccountDomain, ProcessName,
+    ProcessCommandLine = iff(ShowCommandLine, Command, ""), ParentProcessName,
+    ProductFamily, Activity, IsBackground, SessionId, FileName, FolderPath, SHA256,
+    ActionType, Evidence, DetectionReason, AuthorizationStatus, AuthorizationReason, Confidence, ReportId
+| order by Timestamp desc

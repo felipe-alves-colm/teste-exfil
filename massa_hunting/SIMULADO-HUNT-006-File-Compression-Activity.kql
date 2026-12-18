@@ -1,0 +1,237 @@
+// HUNT-006 | SOMENTE TELEMETRIA FICTÍCIA | Modo: conferir
+// As datas se deslocam juntas a cada execução. As whitelists são exemplos fictícios.
+let FixtureStart = bin(now(), 30m) - 29m;
+let FixtureDeviceProcessEvents = datatable(TimestampOffset:long, DeviceId:string, DeviceName:string, ActionType:string, ReportId:long, FileName:string, FolderPath:string, SHA256:string, ProcessCommandLine:string, ProcessId:long, ProcessCreationTimeOffset:long, ProcessUniqueId:string, AccountName:string, AccountDomain:string, InitiatingProcessFileName:string, CreatedProcessSessionId:long)[
+    30, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "ProcessCreated", 1001, "7z.exe", "C:\\fixture\\bin", "", "7z.exe a -p -v1m -r fixture.7z fixture.py fixture.csv", 2000, 30, "fixture-process-2000", "analista-sintetico", "LAB", "fixture-parent.exe", 1,
+    30, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "ProcessCreated", 1003, "7z.exe", "C:\\fixture\\bin", "", "7z.exe x", 2002, 30, "fixture-process-2002", "analista-sintetico", "LAB", "fixture-parent.exe", 1,
+    30, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "ProcessCreated", 1005, "msiexec.exe", "C:\\fixture\\bin", "", "msiexec.exe", 2004, 30, "fixture-process-2004", "analista-sintetico", "LAB", "fixture-parent.exe", 1,
+    30, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "ProcessCreated", 1007, "explorer.exe", "C:\\fixture\\bin", "", "explorer.exe", 2006, 30, "fixture-process-2006", "analista-sintetico", "LAB", "fixture-parent.exe", 1
+]
+| extend Timestamp = FixtureStart + 1s * TimestampOffset, ProcessCreationTime = FixtureStart + 1s * ProcessCreationTimeOffset
+| project-away TimestampOffset, ProcessCreationTimeOffset;
+let FixtureDeviceFileEvents = datatable(TimestampOffset:long, DeviceId:string, DeviceName:string, ActionType:string, ReportId:long, InitiatingProcessFileName:string, InitiatingProcessParentFileName:string, InitiatingProcessCommandLine:string, InitiatingProcessAccountName:string, InitiatingProcessAccountDomain:string, InitiatingProcessUniqueId:string, InitiatingProcessId:long, InitiatingProcessCreationTimeOffset:long, InitiatingProcessSHA256:string, InitiatingProcessSessionId:long, FileName:string, PreviousFileName:string, FolderPath:string, PreviousFolderPath:string, FileSize:long, SHA256:string)[
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1002, "7z.exe", "fixture-parent.exe", "7z.exe a -p -v1m -r fixture.7z fixture.py fixture.csv", "analista-sintetico", "LAB", "fixture-process-2000", 2000, 30, "", 1, "fixture.7z.001", "", "C:\\fixture\\tmp", "", 104857601, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1004, "7z.exe", "fixture-parent.exe", "7z.exe x", "analista-sintetico", "LAB", "fixture-process-2002", 2002, 30, "", 1, "aninhado.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1006, "msiexec.exe", "fixture-parent.exe", "msiexec.exe", "analista-sintetico", "LAB", "fixture-process-2004", 2004, 30, "", 1, "pacote.cab", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1008, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "aprovado.zip", "", "C:\\fixture\\aprovado", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1009, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "notas.txt", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1010, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-00.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1011, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-01.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1012, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-02.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1013, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-03.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1014, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-04.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1015, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-05.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1016, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-06.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1017, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-07.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1018, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-08.zip", "", "C:\\fixture\\trabalho", "", 4096, "",
+    60, "fixture-hunt006-0001", "fixture-hunt006-0001.hunt.invalid", "FileCreated", 1019, "explorer.exe", "fixture-parent.exe", "explorer.exe", "analista-sintetico", "LAB", "fixture-process-2006", 2006, 30, "", 1, "serie-09.zip", "", "C:\\fixture\\trabalho", "", 4096, ""
+]
+| extend Timestamp = FixtureStart + 1s * TimestampOffset, InitiatingProcessCreationTime = FixtureStart + 1s * InitiatingProcessCreationTimeOffset
+| project-away TimestampOffset, InitiatingProcessCreationTimeOffset;
+let FixtureExpected = datatable(ReportId:long, CenarioSintetico:string, Esperado:long, CamposEsperados:dynamic)[
+    1001, "Comando de compactação com flags em telemetria sintética", 1, dynamic({"Activity":"ArchiveCreationCommand","PasswordFlagObserved":true,"SplitFlagObserved":true,"RecursiveFlagObserved":true,"SourceCodeArgumentHint":true,"DataArgumentHint":true}),
+    1002, "Parte de arquivo criada, grande e correlacionada ao comando", 1, dynamic({"Activity":"ArchiveCreatedWithCommandEvidence","CorrelatedProcess":true,"IsSplitName":true,"IsLargeArtifact":true,"IsTemporaryDirectory":true}),
+    1003, "Extração isolada ocultada por padrão", 0, dynamic({}),
+    1004, "Arquivo compactado criado pela extração de outro", 1, dynamic({"Activity":"ArchiveArtifactDuringExtraction","CorrelatedProcess":true}),
+    1005, "Instalador, coletado apenas pelo artefato no caso", 0, dynamic({}),
+    1006, "Artefato de instalador", 1, dynamic({"Activity":"InstallerArchiveArtifact"}),
+    1007, "Explorer, coletado apenas pelos artefatos no caso", 0, dynamic({}),
+    1008, "Artefato gráfico em pasta aprovada", 1, dynamic({"Activity":"GuiArchiveArtifact","AuthorizationStatus":"Authorized"}),
+    1009, "Arquivo comum fora do filtro de formatos", 0, dynamic({}),
+    1010, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1011, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1012, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1013, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1014, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1015, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1016, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1017, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1018, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true}),
+    1019, "Série de artefatos gráficos no mesmo dispositivo e intervalo", 1, dynamic({"Activity":"GuiArchiveArtifact","IsFrequent":true})
+];
+let FixtureHunt = () {
+// ID: HUNT-006 | Compactação e arquivamento de arquivos
+// Objetivo: distinguir intenção de compactação, extração e criação de artefatos.
+// Versão: 1.0 | Perfil: schema público do Defender XDR.
+// 1. CONFIGURAÇÃO E EXCEÇÕES
+let Lookback = 1h;
+let CorrelationWindow = 2h;
+let VolumeWindow = 30m;
+let VolumeThreshold = 10;
+let LargeArtifactBytes = 104857600; // 100 MiB no evento, quando informado
+let IncludeAuthorized = true;
+let IncludeExtraction = false;
+let ShowCommandLine = false;
+// Processo sem .exe, tudo em minúsculas. Pastas sem barra final.
+let AllowedProcessDirectories = dynamic(["explorer|c:\\fixture\\aprovado"]); // processo|pasta de saída exata
+let AllowedExecutionContexts = dynamic([]);  // deviceid|domínio\usuário|processo
+// 2. INDICADORES
+let ArchiveExtensions = dynamic(["zip","7z","rar","tar","gz","tgz","bz2","xz","zst","cab"]);
+let SevenZip = dynamic(["7z","7za","7zr","7zg","7zfm"]);
+let Rar = dynamic(["rar","winrar"]);
+let Zip = dynamic(["zip","unzip","winzip32","winzip64","wzzip","wzunzip"]);
+let Tar = dynamic(["tar","bsdtar","gtar"]);
+let StreamCompression = dynamic(["gzip","pigz","bzip2","pbzip2","xz","zstd"]);
+let StreamExtraction = dynamic(["gunzip","bunzip2","unxz","unzstd"]);
+let InstallerProcesses = dynamic(["msiexec","trustedinstaller","tiworker","setuphost"]);
+let GuiProcesses = dynamic(["explorer","file-roller","ark","winzip32","winzip64","7zfm","winrar"]);
+let TempPath = @"(?i)(?:^|[/\\])(?:temp|tmp)(?:[/\\]|$)";
+let SplitArchiveName = @"(?i)(?:\.(?:7z|zip|rar)\.[0-9]{3,}|\.part[0-9]+\.rar|\.[zr][0-9]{2})$";
+let SourceCodeArgument = @"(?i)\.(?:py|js|jsx|ts|tsx|java|cs|go|rs|c|cpp|h|hpp|php|rb|swift|kt|sh|ps1|bat|sql|html|css|vue)(?:[\x22'\s]|$)";
+let DataArgument = @"(?i)\.(?:csv|json|xml|ya?ml|toml|xlsx?|parquet|db|sqlite|mdb|bak|dump|env|ini|conf|config|ndjson|jsonl)(?:[\x22'\s]|$)";
+let ClassifyCommand = (process:string, command:string) {
+    case(
+        process in ("powershell","pwsh") and command matches regex @"(?i)\bCompress-Archive\b", "ArchiveCreationCommand",
+        process in ("powershell","pwsh") and command matches regex @"(?i)\bExpand-Archive\b", "ExtractionCommand",
+        process in ("unzip","wzunzip") or process in (StreamExtraction), "ExtractionCommand",
+        process in (SevenZip) or process in (Rar), case(
+            command matches regex @"(?i)^\s*(?:\x22[^\x22]+\x22|'[^']+'|\S+)\s+(?:a|u)(?:\s|$)", "ArchiveCreationCommand",
+            command matches regex @"(?i)^\s*(?:\x22[^\x22]+\x22|'[^']+'|\S+)\s+(?:x|e)(?:\s|$)", "ExtractionCommand",
+            command matches regex @"(?i)^\s*(?:\x22[^\x22]+\x22|'[^']+'|\S+)\s+(?:l|t|d|rn)(?:\s|$)", "OtherArchiveOperation",
+            "ArchiveToolStarted"),
+        process in (Tar), case(
+            command matches regex @"(?:^|\s)(?:--extract|--get|-?[azjJvfpO]*x[azjJvfpO]*)(?:\s|$)", "ExtractionCommand",
+            command matches regex @"(?:^|\s)(?:--create|--append|--update|-?[azjJvfp]*[cru][azjJvfp]*)(?:\s|$)", "ArchiveCreationCommand",
+            "OtherArchiveOperation"),
+        process in (StreamCompression) and command matches regex @"(?:^|\s)(?:--decompress|-[a-zA-Z]*d[a-zA-Z]*)(?:\s|$)", "ExtractionCommand",
+        process in (StreamCompression) and command matches regex @"(?:^|\s)(?:--test|--list|--help|--version|-[a-zA-Z]*[tlVh][a-zA-Z]*)(?:\s|$)", "OtherArchiveOperation",
+        process in (StreamCompression), "ArchiveCreationCommand",
+        process == "zip" and command matches regex @"(?:^|\s)(?:--delete|--test|--fix|--fixfix|-[dTF]{1,2})(?:\s|$)", "OtherArchiveOperation",
+        process in ("zip","wzzip"), "ArchiveCreationCommand",
+        process in ("python","python3","py") and command matches regex @"(?:^|\s)-m\s+(?:zipfile|tarfile)\s+(?:-c|--create)(?:\s|$)", "ArchiveCreationCommand",
+        process in ("python","python3","py") and command matches regex @"(?:^|\s)-m\s+(?:zipfile|tarfile)\s+(?:-e|--extract)(?:\s|$)", "ExtractionCommand",
+        process in ("python","python3","py") and command matches regex @"\b(?:shutil\.make_archive|zipfile\.ZipFile|tarfile\.open)\b", "LibraryHint",
+        process in (Zip) or process in ("makecab","compact"), "ArchiveToolStarted",
+        "")
+};
+// 3. COLETA E CORRELAÇÃO
+let ProcessEvents = materialize(
+    FixtureDeviceProcessEvents
+    | where Timestamp >= ago(Lookback + CorrelationWindow)
+    | extend ProcessName = replace_regex(tolower(FileName), @"\.exe$", "")
+    | where ProcessName in (SevenZip) or ProcessName in (Rar) or ProcessName in (Zip)
+        or ProcessName in (Tar) or ProcessName in (StreamCompression) or ProcessName in (StreamExtraction)
+        or ProcessName in ("powershell","pwsh","python","python3","py","makecab","compact")
+    | extend CommandClass = ClassifyCommand(ProcessName, ProcessCommandLine)
+    | where isnotempty(CommandClass)
+    | extend ProcessKey = case(
+        isnotempty(ProcessUniqueId), strcat("u:", ProcessUniqueId),
+        ProcessId > 0 and isnotnull(ProcessCreationTime), strcat("p:", ProcessId, ":", ProcessCreationTime),
+        "")
+    | project Timestamp, DeviceId, DeviceName, AccountName, AccountDomain, ProcessName, ProcessKey,
+        Command = ProcessCommandLine, ParentProcessName = InitiatingProcessFileName,
+        ActionType, ReportId, SHA256, CommandClass, Evidence = "Process"
+);
+let ArchiveFiles = materialize(
+    FixtureDeviceFileEvents
+    | where Timestamp >= ago(Lookback)
+    | where ActionType == "FileCreated"
+    | extend Extension = tolower(extract(@"\.([^.]+)$", 1, FileName)), IsSplitName = FileName matches regex SplitArchiveName
+    | where Extension in (ArchiveExtensions) or IsSplitName
+    | extend ProcessName = replace_regex(tolower(InitiatingProcessFileName), @"\.exe$", ""),
+        ProcessKey = case(
+            isnotempty(InitiatingProcessUniqueId), strcat("u:", InitiatingProcessUniqueId),
+            InitiatingProcessId > 0 and isnotnull(InitiatingProcessCreationTime),
+                strcat("p:", InitiatingProcessId, ":", InitiatingProcessCreationTime),
+            "")
+    | join kind=leftouter (
+        ProcessEvents
+        | where isnotempty(ProcessKey)
+        | summarize arg_min(Timestamp, ReportId, Command, CommandClass) by DeviceId, ProcessKey
+        | project DeviceId, ProcessKey, ProcessEventTime = Timestamp, ProcessEventReportId = ReportId,
+            CorrelatedCommand = Command, CorrelatedClass = CommandClass
+    ) on DeviceId, ProcessKey
+    | extend CorrelatedProcess = isnotnull(ProcessEventTime)
+        and Timestamp between (ProcessEventTime .. (ProcessEventTime + CorrelationWindow))
+    | extend Command = coalesce(InitiatingProcessCommandLine, iff(CorrelatedProcess, CorrelatedCommand, ""))
+    | extend CommandClass = coalesce(iff(CorrelatedProcess, CorrelatedClass, ""), ClassifyCommand(ProcessName, Command))
+    | project Timestamp, DeviceId, DeviceName, AccountName = InitiatingProcessAccountName,
+        AccountDomain = InitiatingProcessAccountDomain, ProcessName, ProcessKey,
+        Command, ParentProcessName = InitiatingProcessParentFileName,
+        ActionType, ReportId, SHA256, FileName, FolderPath, FileSize, Extension, IsSplitName,
+        CorrelatedProcess, ProcessEventTime = iff(CorrelatedProcess, ProcessEventTime, datetime(null)),
+        ProcessEventReportId = iff(CorrelatedProcess, ProcessEventReportId, long(null)),
+        CommandClass, Evidence = "File"
+);
+// 4. CLASSIFICAÇÃO
+let Candidates = materialize(
+    union (ProcessEvents | where Timestamp >= ago(Lookback)), ArchiveFiles
+    | extend AccountKey = tolower(iff(isempty(AccountDomain), AccountName, strcat(AccountDomain, @"\", AccountName)))
+    | extend ExecutionContext = strcat(tolower(DeviceId), "|", AccountKey, "|", ProcessName),
+        DirectoryContext = strcat(ProcessName, "|", trim_end(@"[\\/]+", tolower(FolderPath)))
+    | extend Activity = case(
+        Evidence == "File" and ProcessName in (InstallerProcesses), "InstallerArchiveArtifact",
+        Evidence == "File" and CommandClass == "ExtractionCommand", "ArchiveArtifactDuringExtraction",
+        Evidence == "File" and CommandClass == "ArchiveCreationCommand", "ArchiveCreatedWithCommandEvidence",
+        Evidence == "File" and ProcessName in (GuiProcesses), "GuiArchiveArtifact",
+        Evidence == "File", "ArchiveArtifact",
+        CommandClass)
+    | where IncludeExtraction or Activity != "ExtractionCommand"
+    | extend AuthorizationReason = case(
+        isnotempty(ProcessName) and ExecutionContext in (AllowedExecutionContexts), "Contexto de execução autorizado",
+        isnotempty(ProcessName) and isnotempty(FolderPath)
+            and DirectoryContext in (AllowedProcessDirectories), "Processo e pasta de saída autorizados",
+        "Sem exceção configurada para o evento")
+    | extend AuthorizationStatus = iff(AuthorizationReason == "Sem exceção configurada para o evento",
+        "NotAllowlisted", "Authorized")
+    | where IncludeAuthorized or AuthorizationStatus != "Authorized"
+    | extend TimeBucket = bin(Timestamp, VolumeWindow)
+);
+// 5. APRESENTAÇÃO
+Candidates
+| join kind=leftouter (
+    Candidates
+    | where Evidence == "File"
+    | summarize ArchiveCreationsInBucket = count() by DeviceId, AccountKey, AuthorizationStatus, TimeBucket
+) on DeviceId, AccountKey, AuthorizationStatus, TimeBucket
+| extend IsFrequent = coalesce(ArchiveCreationsInBucket, 0) >= VolumeThreshold,
+    IsLargeArtifact = isnotnull(FileSize) and FileSize >= LargeArtifactBytes,
+    IsTemporaryDirectory = FolderPath matches regex TempPath
+| extend PasswordFlagObserved = CommandClass == "ArchiveCreationCommand" and (
+    ((ProcessName in (SevenZip) or ProcessName in (Rar))
+        and Command matches regex @"(?:^|\s)-h?p(?:[^\s]*)(?:\s|$)")
+    or (ProcessName == "zip" and Command matches regex @"(?:^|\s)(?:-P(?:[^\s]*)|-e|--encrypt)(?:\s|$)"))
+| extend SplitFlagObserved = CommandClass == "ArchiveCreationCommand" and (
+    ((ProcessName in (SevenZip) or ProcessName in (Rar))
+        and Command matches regex @"(?:^|\s)-v[0-9]+[a-zA-Z]*(?:\s|$)")
+    or (ProcessName == "zip" and Command matches regex @"(?:^|\s)(?:-s|--split-size)(?:[\s=]|$)"))
+| extend SourceCodeArgumentHint = CommandClass == "ArchiveCreationCommand" and Command matches regex SourceCodeArgument,
+    DataArgumentHint = CommandClass == "ArchiveCreationCommand" and Command matches regex DataArgument,
+    DirectoryArgumentHint = CommandClass == "ArchiveCreationCommand"
+        and Command matches regex @"(?:[\\/]\*|[\x22'][^\x22']+[\\/][\x22']|[^\s]+[\\/](?:\s|$))",
+    RecursiveFlagObserved = CommandClass == "ArchiveCreationCommand"
+        and (ProcessName in (SevenZip) or ProcessName in (Rar) or ProcessName == "zip")
+        and Command matches regex @"(?:^|\s)-r(?:\s|$)"
+| extend DetectionReason = case(
+    Activity == "ArchiveCreatedWithCommandEvidence", "Criação de arquivo com comando compatível no processo responsável",
+    Activity == "InstallerArchiveArtifact", "Artefato criado por processo de instalação",
+    Activity == "ArchiveArtifactDuringExtraction", "Artefato criado durante comando de extração",
+    Evidence == "File", "Criação de arquivo com nome de formato monitorado",
+    Activity == "ArchiveCreationCommand", "Argumentos indicam intenção de compactar",
+    "Ferramenta ou argumento associado a arquivamento")
+| extend Confidence = case(Activity == "ArchiveCreatedWithCommandEvidence", "High",
+    Evidence == "File" or Activity in ("ArchiveCreationCommand","ExtractionCommand"), "Medium", "Low")
+| project Timestamp, HuntId = "HUNT-006", HuntName = "Compactação de arquivos",
+    DeviceId, DeviceName, AccountName, AccountDomain, ProcessName,
+    ProcessCommandLine = iff(ShowCommandLine, Command, ""), ParentProcessName,
+    Evidence, Activity, FileName, FolderPath, Extension, FileSize, SHA256, ActionType, ReportId,
+    CorrelatedProcess, ProcessEventTime, ProcessEventReportId, TimeBucket, ArchiveCreationsInBucket,
+    IsFrequent, IsLargeArtifact, IsTemporaryDirectory, IsSplitName, SplitFlagObserved, PasswordFlagObserved,
+    SourceCodeArgumentHint, DataArgumentHint, DirectoryArgumentHint, RecursiveFlagObserved,
+    DetectionReason, AuthorizationStatus, AuthorizationReason, Confidence
+| order by Timestamp desc
+};
+let FixtureObserved =
+    FixtureHunt()
+    | project ReportId, CamposRetornados = pack_all()
+    | summarize Retornado = count(), CamposRetornados = take_any(CamposRetornados) by ReportId;
+FixtureExpected
+| join kind=leftouter (FixtureObserved) on ReportId
+| extend Retornado = coalesce(Retornado, 0)
+| mv-apply Campo = array_concat(bag_keys(CamposEsperados), dynamic([""])) to typeof(string) on (
+    summarize CamposDivergentes = make_set_if(Campo, isnotempty(Campo)
+        and tostring(CamposEsperados[Campo]) != tostring(CamposRetornados[Campo]))
+)
+| extend Resultado = iff(Esperado == Retornado and array_length(CamposDivergentes) == 0, "OK", "FALHOU")
+| project Resultado, ReportId, CenarioSintetico, Esperado, Retornado, CamposDivergentes, CamposEsperados
+| order by Resultado asc, ReportId asc

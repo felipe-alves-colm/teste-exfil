@@ -1,0 +1,87 @@
+// ID: HUNT-005 | Alteração de extensão de código-fonte, dados e configuração
+// Objetivo: comparar nomes original e atual e agrupar renomeações em lote.
+// Versão: 1.0 | Perfil: schema público do Defender XDR.
+
+// 1. CONFIGURAÇÃO E EXCEÇÕES
+let Lookback = 24h;
+let BurstWindow = 10m;
+let BurstThreshold = 25;
+let IncludeAuthorized = false;
+let ShowCommandLine = false;
+// Nomes e caminhos em minúsculas. O diretório é exato, sem barra final.
+let AllowedProcessDirectories = dynamic([]); // processo|pasta-anterior|pasta-atual
+let AllowedDeviceAccounts = dynamic([]);     // deviceid|domínio\usuário
+
+// 2. INDICADORES
+let SourceCode = dynamic(["py","js","jsx","ts","tsx","java","cs","go","rs","c","cpp","h","hpp",
+    "php","rb","swift","kt","sh","ps1","bat","sql","html","css","vue"]);
+let SourceData = dynamic(["csv","json","xml","yaml","yml","toml","xlsx","xls","parquet","db","sqlite",
+    "mdb","bak","dump","env","ini","conf","config","ndjson","jsonl"]);
+let CommonDisguiseExtensions = dynamic(["txt","jpg","jpeg","png","gif","pdf","dat","tmp","log","docx"]);
+let RecognizedOtherExtensions = dynamic(["zip","7z","rar","tar","gz","bz2","xz","zst","cab",
+    "md","rst","pdf","csv","tsv","doc","docx","xls","xlsx","ppt","pptx","png","jpg","jpeg",
+    "svg","webp","bmp","gif","mp4","mp3","wav","txt","bin","exe","dll","lnk","old","orig","tmp","log"]);
+let NormalizeDirectory = (path:string) { trim_end(@"[\\/]+", tolower(path)) };
+let GetExtension = (name:string) {
+    iff(name =~ ".env", "env", tolower(extract(@"^.+\.([^./\\]+)$", 1, name)))
+};
+
+// 3. COLETA
+let Renames = materialize(
+    DeviceFileEvents
+    | where Timestamp >= ago(Lookback)
+    | where ActionType == "FileRenamed" and isnotempty(PreviousFileName) and isnotempty(FileName)
+    | extend PreviousExtension = GetExtension(PreviousFileName)
+    | where PreviousExtension in (SourceCode) or PreviousExtension in (SourceData)
+    | extend NewExtension = GetExtension(FileName)
+    | where NewExtension != PreviousExtension
+    | extend ProcessName = replace_regex(tolower(InitiatingProcessFileName), @"\.exe$", ""),
+        AccountKey = tolower(iff(isempty(InitiatingProcessAccountDomain), InitiatingProcessAccountName,
+            strcat(InitiatingProcessAccountDomain, @"\", InitiatingProcessAccountName)))
+    | extend DirectoryContext = strcat(ProcessName, "|", NormalizeDirectory(PreviousFolderPath), "|",
+            NormalizeDirectory(FolderPath)),
+        DeviceAccountContext = strcat(tolower(DeviceId), "|", AccountKey)
+    | extend AuthorizationReason = case(
+        isnotempty(ProcessName) and isnotempty(PreviousFolderPath) and isnotempty(FolderPath)
+            and DirectoryContext in (AllowedProcessDirectories), "Processo e par de diretórios autorizados",
+        isnotempty(AccountKey) and DeviceAccountContext in (AllowedDeviceAccounts), "Conta autorizada no dispositivo",
+        "Sem exceção configurada para a renomeação")
+    | extend AuthorizationStatus = iff(AuthorizationReason == "Sem exceção configurada para a renomeação",
+        "NotAllowlisted", "Authorized")
+    | where IncludeAuthorized or AuthorizationStatus != "Authorized"
+    | extend ProcessGrouping = case(
+        isnotempty(InitiatingProcessUniqueId), strcat("u:", InitiatingProcessUniqueId),
+        InitiatingProcessId > 0 and isnotnull(InitiatingProcessCreationTime),
+            strcat("p:", InitiatingProcessId, ":", InitiatingProcessCreationTime),
+        strcat("fallback:", ProcessName))
+    | project Timestamp, DeviceId, DeviceName, AccountName = InitiatingProcessAccountName,
+        AccountDomain = InitiatingProcessAccountDomain, AccountKey, ProcessGrouping, ProcessName,
+        ProcessCommandLine = iff(ShowCommandLine, InitiatingProcessCommandLine, ""),
+        ParentProcessName = InitiatingProcessParentFileName, PreviousFileName, FileName,
+        PreviousFolderPath, FolderPath, PreviousExtension, NewExtension, SHA256, ActionType,
+        AuthorizationStatus, AuthorizationReason, ReportId, TimeBucket = bin(Timestamp, BurstWindow)
+);
+
+// 4. CLASSIFICAÇÃO E APRESENTAÇÃO
+Renames
+| join kind=leftouter (
+    Renames
+    | summarize RenameEventsInBucket = count()
+        by DeviceId, AccountKey, ProcessGrouping, AuthorizationStatus, TimeBucket
+) on DeviceId, AccountKey, ProcessGrouping, AuthorizationStatus, TimeBucket
+| extend SourceCategory = iff(PreviousExtension in (SourceCode), "SourceCode", "DataOrConfiguration")
+| extend ChangeType = case(
+    isempty(NewExtension), "ExtensionRemoved",
+    tolower(FileName) startswith_cs strcat(tolower(PreviousFileName), "."), "OriginalNameKeptAsPrefix",
+    NewExtension in (CommonDisguiseExtensions), "ChangedToCommonDisguiseExtension",
+    NewExtension !in (RecognizedOtherExtensions) and NewExtension !in (SourceCode) and NewExtension !in (SourceData),
+        "ExtensionOutsideReferenceList",
+    "ExtensionChanged")
+| extend IsBurst = RenameEventsInBucket >= BurstThreshold
+| extend DetectionReason = strcat(ChangeType, iff(IsBurst, ", limiar de renomeações atingido", ""))
+| project Timestamp, HuntId = "HUNT-005", HuntName = "Alteração de extensão de arquivos",
+    DeviceId, DeviceName, AccountName, AccountDomain, ProcessName, ProcessCommandLine, ParentProcessName,
+    PreviousFileName, FileName, PreviousFolderPath, FolderPath, PreviousExtension, NewExtension,
+    SourceCategory, ChangeType, TimeBucket, RenameEventsInBucket, IsBurst, ProcessGrouping, SHA256, ActionType,
+    DetectionReason, AuthorizationStatus, AuthorizationReason, Confidence = "High", ReportId
+| order by Timestamp desc

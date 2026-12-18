@@ -1,0 +1,202 @@
+// ID: HUNT-002 | Operações Git e repositórios fora da lista de autorização
+// Objetivo: identificar alvo declarado e manter evidência de rede com escopo próprio.
+// Versão: 1.0 | Perfil: schema público do Defender XDR.
+
+// 1. CONFIGURAÇÃO E WHITELIST
+let Lookback = 24h;
+let CorrelationWindow = 15m;
+let MaxNetworkPeers = 12;
+let IncludeAuthorized = false;
+let IncludeLocal = true;
+let ShowCommandLine = false;
+// Hosts permitem repositórios de todo o host. Para escopo menor, deixe o host fora.
+let AllowedHosts = dynamic([]);            // host ou host:porta, correspondência exata
+let AllowedDomains = dynamic([]);          // domínio e subdomínios, use apenas se todo o domínio for autorizado
+let AllowedOrganizations = dynamic([]);    // host/organização ou host:porta/organização
+let AllowedProjects = dynamic([]);         // host/organização/projeto; GitLab aceita subgrupos
+let AllowedRepositories = dynamic([]);     // chave RepositoryKey exata, sem protocolo, credencial ou .git
+
+// 2. INDICADORES
+let NativeGit = dynamic(["git","git-remote-http","git-remote-https","git-lfs","git-upload-pack","git-receive-pack"]);
+let GuiClients = dynamic(["githubdesktop","sourcetree","gitkraken","smartgit","tortoisegitproc",
+    "code","devenv","idea64","rider64","webstorm64"]);
+let KnownHostingDomains = dynamic(["github.com","gitlab.com","bitbucket.org","dev.azure.com",
+    "ssh.dev.azure.com","visualstudio.com"]);
+let Operations = dynamic(["clone","push","pull","fetch","remote","submodule","lfs","bundle"]);
+let UriPattern = @"(?i)(?:^|\s)[\x22']?((?:https?|ssh|git)://[^\s\x22'<>]+|(?:[a-z0-9._+-]+@(?:\[[0-9a-f:]+\]|[a-z0-9._-]+)|[a-z0-9_-]+(?:\.[a-z0-9_-]+)+):[^\s\x22'<>]+)";
+let CliOperationPattern = @"(?i)^\s*(?:\x22[^\x22]+\x22|'[^']+'|\S+)\s+(?:(?:-c\s+(?:\x22[^\x22]*\x22|'[^']*'|\S+)|--[^\s]+)\s+)*(clone|push|pull|fetch|remote|submodule|lfs|bundle)(?:\s+(.*)|$)";
+
+// 3. COLETA
+let Commands =
+    DeviceProcessEvents
+    | where Timestamp >= ago(Lookback)
+    | extend ProcessName = replace_regex(tolower(FileName), @"\.exe$", "")
+    | where ProcessName in (NativeGit) or (ProcessName in (GuiClients) and ProcessCommandLine has "git")
+    // Opção global Git com argumento (-C, -c) ou opção longa com =.
+    | extend ExplicitOperation = tolower(extract(CliOperationPattern, 1, ProcessCommandLine)),
+        OperationArguments = iff(ProcessName == "git", extract(CliOperationPattern, 2, ProcessCommandLine),
+            ProcessCommandLine)
+    | extend Operation = case(
+        ProcessName == "git", ExplicitOperation,
+        ProcessName == "git-lfs", "lfs",
+        ProcessName startswith_cs "git-remote-", "remote-helper",
+        ProcessName in ("git-upload-pack","git-receive-pack"), "protocol-helper",
+        "gui-git-hint")
+    | where Operation in (Operations) or Operation in ("remote-helper","protocol-helper","gui-git-hint")
+    | extend Subcommand = tolower(extract(
+        @"(?i)\b(?:remote|lfs|submodule|bundle)\s+(add|set-url|push|pull|fetch|update|init|sync|create|verify|list-heads|unbundle|track|install)(?:\s|$)",
+        1, ProcessCommandLine))
+    | extend UriCandidates = extract_all(UriPattern, OperationArguments)
+    | extend Candidate = iff(array_length(UriCandidates) == 1, tostring(UriCandidates[0]), "")
+    | extend Direction = case(
+        Operation == "push" or (Operation == "lfs" and Subcommand == "push"), "PotentialSend",
+        Operation in ("clone","pull","fetch")
+            or (Operation == "lfs" and Subcommand in ("pull","fetch"))
+            or (Operation == "submodule" and Subcommand == "update"), "PotentialReceive",
+        Operation in ("remote","bundle") or Subcommand in ("init","sync","track","install"), "LocalOperation",
+        "Indeterminate")
+    | extend IsLocalPath = Operation in ("clone","push","pull","fetch") and isempty(Candidate)
+        and coalesce(array_length(UriCandidates), 0) == 0
+        and ProcessCommandLine matches regex @"(?i)\b(?:clone|push|pull|fetch)\s+(?:[\x22']?)(?:[a-z]:[\\/]|[.]{1,2}[\\/]|[\\/]|file://)"
+    | extend PidTimeKey = iff(ProcessId > 0 and isnotnull(ProcessCreationTime),
+        strcat("p:", ProcessId, ":", ProcessCreationTime), "")
+    | extend DirectKey = iff(isnotempty(ProcessUniqueId), strcat("u:", ProcessUniqueId), PidTimeKey)
+    | project Timestamp, DeviceId, DeviceName, AccountName, AccountDomain,
+        ProcessName, ParentProcessName = InitiatingProcessFileName, Command = ProcessCommandLine,
+        ActionType, ReportId, Operation, Subcommand, Direction = iff(IsLocalPath, "LocalOperation", Direction),
+        Evidence = "Process", Candidate, CandidateCount = coalesce(array_length(UriCandidates), 0),
+        IsLocalPath, SHA256, DirectKey, PidTimeKey;
+let Network = materialize(
+    DeviceNetworkEvents
+    | where Timestamp >= ago(Lookback)
+    | where ActionType in ("ConnectionSuccess","ConnectionFailed")
+    | extend ProcessName = replace_regex(tolower(InitiatingProcessFileName), @"\.exe$", ""),
+        ParentProcessName = replace_regex(tolower(InitiatingProcessParentFileName), @"\.exe$", "")
+    | where ProcessName in (NativeGit) or ProcessName in (GuiClients)
+        or (ProcessName in ("ssh","plink") and ParentProcessName in (NativeGit))
+    | extend NetworkHost = tolower(trim_end(@"\.", extract(
+        @"^(?:[a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/@\s]+@)?(\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+)(?::[0-9]+)?(?:[/?#]|$)",
+        1, RemoteUrl)))
+    | mv-apply Service = KnownHostingDomains to typeof(string) on (
+        summarize IsKnownHosting = countif(NetworkHost == Service or NetworkHost endswith_cs strcat(".", Service)) > 0
+    )
+    | where ProcessName !in (GuiClients) or IsKnownHosting
+    | extend DirectKey = case(
+        isnotempty(InitiatingProcessUniqueId), strcat("u:", InitiatingProcessUniqueId),
+        InitiatingProcessId > 0 and isnotnull(InitiatingProcessCreationTime),
+            strcat("p:", InitiatingProcessId, ":", InitiatingProcessCreationTime), ""),
+        ParentKey = iff(ParentProcessName == "git" and InitiatingProcessParentId > 0
+                and isnotnull(InitiatingProcessParentCreationTime),
+            strcat("p:", InitiatingProcessParentId, ":", InitiatingProcessParentCreationTime), "")
+    | project Timestamp, DeviceId, DeviceName, AccountName = InitiatingProcessAccountName,
+        AccountDomain = InitiatingProcessAccountDomain, ProcessName, ParentProcessName,
+        Command = InitiatingProcessCommandLine, ActionType, ReportId, RemoteIP, RemotePort,
+        NetworkHost, Operation = "network", Subcommand = "", Direction = "Indeterminate",
+        Evidence = "Network", Candidate = "", CandidateCount = long(0), IsLocalPath = false,
+        SHA256 = InitiatingProcessSHA256, DirectKey, ParentKey,
+        ProcessStart = InitiatingProcessCreationTime, ParentStart = InitiatingProcessParentCreationTime
+);
+let DirectPeers =
+    Network
+    | where isnotempty(DirectKey) and isnotnull(ProcessStart)
+    | where Timestamp between (ProcessStart .. (ProcessStart + CorrelationWindow))
+    | where isnotempty(NetworkHost) or isnotempty(RemoteIP)
+    | where ActionType == "ConnectionSuccess"
+    | summarize DirectNetworkPeers = make_set(coalesce(NetworkHost, RemoteIP), MaxNetworkPeers) by DeviceId, DirectKey;
+let ChildPeers =
+    Network
+    | where isnotempty(ParentKey) and isnotnull(ParentStart)
+    | where Timestamp between (ParentStart .. (ParentStart + CorrelationWindow))
+    | where isnotempty(NetworkHost) or isnotempty(RemoteIP)
+    | where ActionType == "ConnectionSuccess"
+    | summarize ChildNetworkPeers = make_set(coalesce(NetworkHost, RemoteIP), MaxNetworkPeers) by DeviceId, ParentKey;
+let EnrichedCommands =
+    Commands
+    | join kind=leftouter (DirectPeers) on DeviceId, DirectKey
+    | join kind=leftouter (ChildPeers) on DeviceId, $left.PidTimeKey == $right.ParentKey
+    | extend ObservedGitPeers = set_union(coalesce(DirectNetworkPeers, dynamic([])),
+        coalesce(ChildNetworkPeers, dynamic([])));
+
+// 4. NORMALIZAÇÃO
+union EnrichedCommands, Network
+| extend IsScpForm = isnotempty(Candidate) and Candidate !contains "://"
+| extend ScpHost = extract(@"^(?:[^@]+@)?(\[[0-9a-fA-F:]+\]|[^:]+):", 1, Candidate),
+    ScpPath = extract(@"^(?:[^@]+@)?(?:\[[0-9a-fA-F:]+\]|[^:]+):(.+)$", 1, Candidate)
+| extend Parsed = parse_url(iff(IsScpForm, "", Candidate))
+| extend Host = tolower(trim_end(@"\.", coalesce(NetworkHost,
+        iff(IsScpForm, ScpHost, tostring(Parsed.Host))))),
+    UrlPath = trim(@"[/]+", iff(IsScpForm, ScpPath, tostring(Parsed.Path))),
+    Scheme = tolower(tostring(Parsed.Scheme)), UrlPort = tostring(Parsed.Port)
+| extend AzureLegacyOrg = extract(@"^([a-z0-9-]+)\.visualstudio\.com$", 1, Host)
+| extend AzurePath = case(
+    Host == "ssh.dev.azure.com" and UrlPath startswith_cs "v3/", substring(UrlPath, 3),
+    Host == "dev.azure.com" and UrlPath contains_cs "/_git/", replace_string(UrlPath, "/_git/", "/"),
+    isnotempty(AzureLegacyOrg) and UrlPath contains_cs "/_git/",
+        strcat(AzureLegacyOrg, "/", replace_string(
+            replace_regex(UrlPath, @"(?i)^DefaultCollection/", ""), "/_git/", "/")),
+    "")
+| extend CanonicalHost = iff(isnotempty(AzurePath), "dev.azure.com", Host),
+    CanonicalPath = replace_regex(iff(isnotempty(AzurePath), AzurePath, UrlPath), @"(?i)\.git$", "")
+| extend DefaultPort = (Scheme == "https" and UrlPort == "443") or (Scheme == "http" and UrlPort == "80")
+    or (Scheme == "ssh" and UrlPort == "22") or (Scheme == "git" and UrlPort == "9418")
+| extend HostKey = iff(isempty(UrlPort) or DefaultPort, CanonicalHost, strcat(CanonicalHost, ":", UrlPort)),
+    PathParts = split(CanonicalPath, "/")
+// SSH/SCP paths absolutos e relativos podem referir-se a alvos distintos em servidores privados.
+// Não autoriza formatos ambíguos, caracteres codificados ou rotas sem identidade clara.
+| extend IsKnownWebHost = CanonicalHost in ("github.com","gitlab.com","bitbucket.org","dev.azure.com"),
+    HasUnsafePath = CanonicalPath contains "%" or CanonicalPath contains @"\" or CanonicalPath contains "//"
+        or CanonicalPath matches regex @"[?&#=]"
+        or CanonicalPath matches regex @"(^|/)\.{1,2}(/|$)"
+| extend HasRepository = Evidence == "Process" and Operation != "gui-git-hint"
+    and isnotempty(HostKey) and isnotempty(CanonicalPath)
+    and not(HasUnsafePath)
+    and case(CanonicalHost == "dev.azure.com", isnotempty(AzurePath) and array_length(PathParts) == 3,
+        CanonicalHost in ("github.com","bitbucket.org"), array_length(PathParts) == 2,
+        CanonicalHost == "gitlab.com", array_length(PathParts) >= 2,
+        true)
+| extend RepositoryKey = iff(HasRepository,
+    strcat(HostKey, "/", iff(not(IsKnownWebHost) and IsScpForm and not(ScpPath startswith_cs "/"),
+        "~/", ""), CanonicalPath), "")
+| extend OrganizationKey = iff(HasRepository and IsKnownWebHost, strcat(HostKey, "/", tostring(PathParts[0])), ""),
+    ProjectKey = case(
+        not(HasRepository), "",
+        CanonicalHost == "dev.azure.com", strcat(HostKey, "/", tostring(PathParts[0]), "/", tostring(PathParts[1])),
+        CanonicalHost == "gitlab.com" and array_length(PathParts) > 2,
+            strcat(HostKey, "/", extract(@"^(.+)/[^/]+$", 1, CanonicalPath)),
+        "")
+| mv-apply Domain = array_concat(AllowedDomains, dynamic([""])) to typeof(string) on (
+    summarize DomainMatch = countif(isnotempty(CanonicalHost) and isnotempty(Domain)
+        and (CanonicalHost == Domain or CanonicalHost endswith_cs strcat(".", Domain))) > 0
+)
+
+// 5. CLASSIFICAÇÃO E APRESENTAÇÃO
+| extend AuthorizationReason = case(
+    IsLocalPath or (Direction == "LocalOperation" and CandidateCount == 0), "Operação local",
+    not(HasRepository), "Repositório indeterminado",
+    RepositoryKey in (AllowedRepositories), "Repositório permitido",
+    isnotempty(ProjectKey) and ProjectKey in (AllowedProjects), "Projeto ou subgrupo permitido",
+    isnotempty(OrganizationKey) and OrganizationKey in (AllowedOrganizations), "Organização permitida",
+    HostKey in (AllowedHosts), "Host permitido integralmente",
+    DomainMatch, "Domínio permitido integralmente",
+    "Repositório fora da lista")
+| extend AuthorizationStatus = case(AuthorizationReason == "Operação local", "NotApplicable",
+    AuthorizationReason == "Repositório indeterminado", "Indeterminate",
+    AuthorizationReason == "Repositório fora da lista", "NotAllowlisted", "Authorized")
+| where (IncludeAuthorized or AuthorizationStatus != "Authorized")
+    and (IncludeLocal or AuthorizationStatus != "NotApplicable")
+| extend DetectionReason = case(
+    CandidateCount > 1, "Mais de um destino aparente no comando",
+    Evidence == "Network", "Rede atribuída a Git, helper ou cliente gráfico",
+    HasRepository, "Alvo declarado no comando",
+    array_length(ObservedGitPeers) > 0, "Host correlacionado, repositório indeterminado",
+    "Operação observada sem alvo comprovado")
+| extend Confidence = case(
+    HasRepository and Operation in (Operations), "High",
+    Operation in (Operations) or (Evidence == "Network" and ProcessName !in (GuiClients)), "Medium",
+    "Low")
+| project Timestamp, HuntId = "HUNT-002", HuntName = "Operações Git", DeviceId, DeviceName,
+    AccountName, AccountDomain, ProcessName, ProcessCommandLine = iff(ShowCommandLine, Command, ""),
+    ParentProcessName, Operation, Subcommand, Direction, Evidence, RepositoryKey, OrganizationKey,
+    ProjectKey, ObservedGitPeers, RemoteIP, RemotePort, RemoteUrl = Host, ActionType, SHA256,
+    DetectionReason, AuthorizationStatus, AuthorizationReason, Confidence, ReportId
+| order by Timestamp desc
